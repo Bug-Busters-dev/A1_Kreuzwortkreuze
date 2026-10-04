@@ -1,6 +1,9 @@
 #include <cstdlib> 
 #include <fstream>
 #include <iostream>
+#include <set>
+#include <vector>
+#include <algorithm>
 
 struct Solver {
 
@@ -157,33 +160,39 @@ struct Solver {
 
     }
 
-    char getNext(bool direct, int depth) 
+    char getNext(int depth) 
     {
         // next char that should or must be found
         // 2 steps ahead
-        if (direct) {
-            switch (depth) {
-                case 0:
-                    return field[2][2];
-                case 1: 
-                    return field[2][1]; 
-                case 2:
-                    return field[1][1];
+        switch (depth) {
+            case 0:
+                return field[2][2];
+            case 1: 
+                return field[2][1]; 
+            case 2:
+                return field[1][1];
+        }  
+    }
+
+    bool nextpassage(std::string& candidate, char m1, char s2, int depth) {
+        if (depth == 2) { // full cycle 
+            if (search(depth+1, m1, s2, s2)) {
+                result.push_back(candidate);
+                return true;
+            } else {
+                return false;
             }
+        }
+        else if (search(depth+1, m1, s2, '.')) {
+            result.push_back(candidate);
+            return true;
         } 
         else {
-            switch (depth) {
-                case 0:
-                    return field[2][2];
-                case 1: 
-                    return field[1][2]; 
-                case 2:
-                    return field[1][1];
-            }
+            return false;
         }
     }
 
-    bool search(bool direct, int depth, char must1, char should2, char must2) 
+    bool search(int depth, char must1, char should2, char must2) 
     {
         if(depth == 4) {
             std::cout << "SEARCH CRITICAL ERROR SOMETHING IS VERY WRONG";
@@ -198,92 +207,89 @@ struct Solver {
                 return true;
             }
         }   
-        std::vector<std::string> candidates = reduceCandidates(must1, should2, depth); // kandidaten werden erstmal mit shhould reduced
-        if (candidates.size() > 0 && should2 != '.') { // gibt es genug mit should (mindesstens 1) dann take it, should2 darf nicht einfach nichts
         
-            char next = getNext(direct, depth);
-            if (depth == 2) { // full cycle 
-                if (search(direct, depth+1, '.', next, next)) {
-                    result.push_back(candidates[0]);
-                    return true;
-                } else {
-                    return false;
+        char next = getNext(depth);
+        std::vector<std::string> candidates = reduceCandidates(must1, should2, depth); // kandidaten werden erstmal mit shhould reduced
+        if (candidates.size() > 0) { // gibt es genug mit should (mindesstens 1) dann take it, should2 darf nicht einfach nichts
+            if (should2 == '.') {
+                std::set<char> allreadyUsed;
+                for (std::string word : candidates) {
+                    if (nextpassage(word, word[2], next, depth)) {
+                        return true;
+                    }
                 }
+                return false;
             }
-            else if (search(direct, depth+1, '.', next, '.')) {
-                result.push_back(candidates[0]);
+            if (nextpassage(candidates[0], '.', next, depth)) {
                 return true;
-            } 
+            }
             else {
                 return false;
             }
         } 
         else {
-            char next = getNext(direct, depth);
-            if (should2 == '.') { // hier den iterator rein. wenn nichts vorgegebn muss gleich sein
-                for (std::string word : candidates) {
-                    if (depth == 2) {
-                        if (search(direct, depth+1,word[2], next, next)) {
-                            result.push_back(candidates[0]);
-                            return true;
-                        } else {
-                            return false;
-                        }
-                    }
-                    else if (search(direct, depth+1, word[2], next, '.')) {
-                        result.push_back(candidates[0]);
-                        return true;
-                    } 
-                    else {
-                        return false;
-                    }
-                }
-            }
-            else if (depth == 2) {
-                if (search(direct, depth+1,should2, next, next)) {
-                    result.push_back(candidates[0]);
-                    return true;
-                } else {
-                    return false;
-                }
-            }
-            else if (search(direct, depth+1, should2, next, '.')) {
-                result.push_back(candidates[0]);
-                return true;
-            } 
-            else {
-                return false;
-            }
-        }
-        else {
-            candidates = reduceCandidates(must1, must2, depth);
+            candidates = reduceCandidates(must1, '.', depth);
             if (candidates.size() == 0) {
                 return false;
             }
-            char next = getNext(direct, depth);
-            if (depth == 2) {
-                if (search(direct, depth+1, should2, next, next)) {
-                    result.push_back(candidates[0]);
-                    return true;
-                } else {
-                    return false;
-                }
-            } 
-            else if (search(direct, depth+1, should2, next, '.')) {
-                result.push_back(candidates[0]);
+            if (nextpassage(candidates[0], should2, next, depth)) {
                 return true;
-            } 
+            }
             else {
                 return false;
             }
         }
+        return true;
     }
 
+    void matrixIversion() {
+        std::vector<std::vector<char>> newField(4);
+        for (int i = 0; i < 4; i++) {
+            std::vector<char> row(4);
+            newField[i] = row;
+        }
+        for (int x = 0; x < 4; x++) {
+            for (int y = 0; y < 4; y++) {
+                newField[y][x] = field[x][y];
+            }
+        }
+        field = newField;
+    }
 };
 
-void printResult(std::vector<std::string> result, std::vector<std::vector<char>> field, bool direct) 
+std::vector<std::vector<char>> interpretresult(std::vector<std::string> result, std::vector<std::vector<char>> field) {
+    std::vector<std::vector<char>> newField(4);
+    for (int i = 0; i < 4; i++) {
+        std::vector<char> row(4);
+        newField[i] = row;
+    }
+    for (int x = 0; x < 4; x+=3) {
+        for (int y = 0; y < 4; y+=3) {
+            newField[x][y] = '#';
+        }
+    }
+    int inRes = 0;
+    for (int i = 1; i < 3; i++) {
+        for (int j = 0; j < 4; j++) {
+            newField[i][j] = result[inRes][j];
+        }
+        inRes += 3;
+    }
+    inRes = 1;
+    for (int i = 1; i < 3; i++) {
+        for (int j = 0; j < 4; j++) {
+            if (field[j][i] != newField[j][i]) {
+                newField[j][i] = result[inRes][j];
+            }
+        }
+        inRes++;
+    }
+    return newField;
+}
+
+void printResult(std::vector<std::vector<char>> result, std::vector<std::vector<char>> field) 
 {
-    for(int i = 1; i < 3; i++) {
+    for(int i = 0; i < 4; i++) {
         for(int j = 0; j < 4; j++) {
             std::cout << field[i][j];
             if (j != 3) {
@@ -294,11 +300,11 @@ void printResult(std::vector<std::string> result, std::vector<std::vector<char>>
             if (j == 0) {
                 std::cout << " ";
             }
-            else {
-                std::cout << "| ";
-            }
-            
-            std::cout << result[0];
+            std::cout << result[i][j];
+            std::cout << "| ";
+        }
+        if (i != 3) {
+            std::cout << "-----------";
         }
     }
     
@@ -331,9 +337,14 @@ int main()
     }
 
     Solver solver = Solver(field, words);
-    if (solver.search(true, 0, field[1][1], field[1][2], '.')) {
-
-    }
+    solver.search(0, field[1][1], field[1][2], '.');
+    std::vector<std::vector<char>> result = interpretresult(solver.result, field);
+    printResult(result, field);
+    
+    solver.matrixIversion();
+    solver.search(0, field[1][1], field[1][2], '.');
+    result = interpretresult(solver.result, solver.field);
+    printResult(result, solver.field);
     
     return EXIT_SUCCESS;
 }
