@@ -7,7 +7,6 @@
 #include <string_view>
 #include <string>
 #include "../includes/utf8/checked.h"
-#include "../includes/utf8/unchecked.h"
 
 struct Solver {
 
@@ -270,7 +269,9 @@ struct Solver {
                     if(allreadyUsed.find(word[2]) != allreadyUsed.end()) {
                         continue;
                     }
-                    allreadyUsed.insert(word[2]);
+                    if(depth != 0) {
+                        allreadyUsed.insert(word[2]);
+                    }
                     if (depth == 2) {
                         if (nextpassage(word, word[1], next, depth)) {
                             return true;
@@ -344,6 +345,8 @@ std::vector<std::vector<char32_t>> interpretresult(std::vector<std::u32string_vi
         for (int j = 0; j < 4; j++) {
             if (field[j][i] != result[inRes][j]) {
                 newField[j][i] = result[inRes][j];
+            } else if (newField[j][i] == U'\0') {
+                newField[j][i] = result[inRes][j];
             }
         }
         inRes = 2;
@@ -378,11 +381,13 @@ void printResult(std::vector<std::vector<char32_t>> result, std::vector<std::vec
             std::string utf8;
             utf8::utf32to8(&c, &c + 1, std::back_inserter(utf8));
             std::cout << utf8;
-            std::cout << "| ";
+            if (j != 3) {
+                std::cout << "| ";
+            }
         }
         std::cout << "\n";
         if (i != 3) {
-            std::cout << "-----------";
+            std::cout << "--|--|--|--";
         }
         std::cout << "\n";
     }
@@ -404,31 +409,52 @@ int main()
         std::vector<char32_t> row(4);
         field[i] = row;
     }
-    std::ifstream file("/Users/arnewaldschutz/Desktop/Development/A1_Kreuzwortkreuze/input/kreuzTEST.txt");
-    for (int i = 0; i < 4; i++) {
-        std::string u8; 
-        file >> u8;
-        std::u32string row = utf8::utf8to32(u8);
-        for (int j = 0; j < 4; j++) {
-            field[i][j] = row[j];
+    for (int test = 1; test <= 6; test++) {
+
+        std::cout << "================== Nr. " << std::to_string(test) << ":" << "\n";
+        auto start = std::chrono::steady_clock::now();
+
+        std::string filePath = "/Users/arnewaldschutz/Desktop/Development/A1_Kreuzwortkreuze/input/kreuz0" + std::to_string(test) + ".txt";
+        std::ifstream file(filePath);
+        for (int i = 0; i < 4; i++) {
+            std::string u8; 
+            file >> u8;
+            std::u32string row = utf8::utf8to32(u8);
+            for (int j = 0; j < 4; j++) {
+                field[i][j] = row[j];
+            }
         }
+
+        std::vector<std::vector<char32_t>> result;
+        Solver solver {field, words};
+        if (solver.search(0, field[1][1], field[1][2], U'.')) {
+            result = interpretresult(solver.result, field);
+            printResult(result, field, solver.result);
+        } 
+        else {
+            solver.result = {};
+            solver.field = matrixIversion(solver.field);
+            solver.getCandidates();
+            if (solver.search(0, solver.field[1][1], solver.field[1][2], U'.')) {
+                result = interpretresult(solver.result, solver.field);
+                result = matrixIversion(result);
+                printResult(result, field, solver.result);
+            }
+            else {
+                std::cout << "No results found!" << "\n";
+            }
+        }
+
+        auto end = std::chrono::steady_clock::now();
+
+        auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            end - start
+        ).count();
+
+        std::cout << "Dauer: " << ns << " ns\n";
+        std::cout << "Dauer: " << (float) ns / 1000000.0F << " ms\n";
+        std::cout << "Dauer: " << (float) ns / 1000000000.0F << " s\n" << "\n";
     }
 
-    std::vector<std::vector<char32_t>> result;
-    Solver solver {field, words};
-    if (solver.search(0, field[1][1], field[1][2], U'.')) {
-        result = interpretresult(solver.result, field);
-        printResult(result, field, solver.result);
-    }
-
-    solver.result = {};
-    solver.field = matrixIversion(solver.field);
-    if (solver.search(0, field[1][1], field[1][2], U'.')) {
-        result = interpretresult(solver.result, solver.field);
-        result = matrixIversion(result);
-        printResult(result, field, solver.result);
-    }
-    
-    
     return EXIT_SUCCESS;
 }
