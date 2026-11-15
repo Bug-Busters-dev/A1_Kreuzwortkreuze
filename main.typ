@@ -146,7 +146,20 @@ hat trifft. Es muss sowohl nach dem zweiten als auch dem dritten sortiert werden
 
 == Korrektheit
 
+In diesem Abschnitt soll gezeigt werden, das mein Programm,
+immer wenn eine korrekte Lösung für ein Kreuzwortkreuz existiert,
+das diese Lösung gefunden wird.
 
+=== Pruning:
+Durch die Reduzierung basierend auf den äußeren Spalten,
+werden nur Wörter ausgeschlossen, die wirklich nicht in der Lösung vorkommen können.
+
+=== Rekursion
+Wie oben beschrieben, ist der Algorithmus immer darauf ausgelegt, bei der Wahl welches
+Wort eingesetzt wird, jenes zu nehmen, welches am wenigsten Einschränkungen für
+die anderen Wörter erzeugt. Gibt es hierbei mehrere Kandidaten, mit
+unterschiedlichen Eingeschränkungen, werden alle probiert.
+Die Fallunterscheidung deckt hierfür alle Fälle ab.
 
 == Laufzeitanalyse
 Für die Kandidatenmengen $B, C$ und $D$ gibt es jeweils höchstens $k$ relevante
@@ -253,22 +266,16 @@ aktuelle Rekursionstiefe werden zunächst die möglichen Kandidaten mit
 `reduceCandidates` bestimmt. Anschließend wird ein Kandidat ausgewählt und
 die Suche für die nächste Menge rekursiv fortgesetzt.
 
+Hierin wird auch die in der Lösungsidee beschriebene Fallunterscheidung für
+dir Rekursion gefällt.
+
 Wenn eine Wahl zu keiner Lösung führt, liefert der rekursive Aufruf
 `false` zurück und der nächste Kandidat wird ausprobiert. Sobald für alle
 vier Mengen eine gültige Belegung gefunden wurde, wird `true` zurückgegeben.
-Die Methode `nextpassage` übernimmt dabei lediglich das Weiterreichen der
-Einschränkungen an die nächste Rekursionsstufe und speichert erfolgreiche
-Kandidaten im Ergebnis.
-
-Falls die erste Suchrichtung keine Lösung liefert, wird das Spielfeld
-transponiert und die Suche erneut durchgeführt. Dadurch können auch Fälle
-bearbeitet werden, in denen die ursprünglich gewählte Reihenfolge ungünstig
-ist.
+Die Methode `nextpassage` ist eine Hilfsmethode, welche lediglich das Weiterreichen der
+Einschränkungen an die nächste Rekursionsstufe, das speichern erfolgreicher
+Kandidaten im Ergebnis und korrekte Behandlung der Grenzfälle $A$ und $D$ übernimmt.
 
 === Ein- und Ausgabe
 
-Die Funktionen zum Einlesen, zur Ergebnisaufbereitung und zur Ausgabe sind
-nicht Bestandteil des eigentlichen Suchverfahrens. `interpretresult`
-überträgt die gefundenen Wörter in das Spielfeld, während `printResult` die
-Lösung lesbar ausgibt.
-
+Für die Ausgabe werden die gefundenen Kandidaten in richtiger Ausrichtung in einer ACII-Tabelle ausgegeben.
