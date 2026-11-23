@@ -1,5 +1,6 @@
 #include <cstdlib> 
 #include <fstream>
+#include <filesystem>
 #include <iostream>
 #include <unordered_map>
 #include <unordered_set>
@@ -452,67 +453,80 @@ void printResult(std::vector<std::vector<char32_t>> result, std::vector<std::vec
     
 }
  
-int main() 
-{   
-    std::ifstream wordlist("/Users/arnewaldschutz/Desktop/Development/A1_Kreuzwortkreuze/input/wortliste.txt");
-    std::vector<std::u32string> words(651);
-    for (int i = 0; i < 651; i++) {
-        std::string word;
-        wordlist >> word;
-        words[i] = utf8::utf8to32(word);
+int main(int, char* argv[])
+{
+    namespace fs = std::filesystem;
+    std::cout << "Pfad zur Rätseldatei: " << std::flush;
+    std::string path;
+    if (!std::getline(std::cin, path) || path.empty()) {
+        std::cerr << "Kein Dateipfad eingegeben.\n";
+        return EXIT_FAILURE;
+    }
+    if (path.size() >= 2 && (path.front() == '"' || path.front() == '\'') &&
+        path.back() == path.front()) {
+        path = path.substr(1, path.size() - 2);
+    }
+    std::ifstream puzzle(path);
+    if (!puzzle) {
+        std::cerr << "Rätseldatei konnte nicht geöffnet werden: " << path << '\n';
+        return EXIT_FAILURE;
     }
 
     std::vector<std::vector<char32_t>> field(4);
-    for (int i = 0; i < 4; i++) {
-        std::vector<char32_t> row(4);
-        field[i] = row;
+    for (auto& row : field) {
+        std::string line;
+        if (!(puzzle >> line) || !utf8::is_valid(line.begin(), line.end()) ||
+            utf8::distance(line.begin(), line.end()) != 4) {
+            std::cerr << "Das Rätsel muss vier Zeilen mit je vier UTF-8-Zeichen enthalten.\n";
+            return EXIT_FAILURE;
+        }
+        auto letters = utf8::utf8to32(line);
+        row.assign(letters.begin(), letters.end());
+    }
+    std::string extra;
+    if (puzzle >> extra) {
+        std::cerr << "Nach den vier Rätselzeilen stehen weitere Zeichen.\n";
+        return EXIT_FAILURE;
     }
 
-    for (int test = 1; test <= 6; test++) {
-
-        //field = Test::generateSolvableField(words);
-        
-        std::vector<std::u32string_view> asWords = {U"LOLO", U"LOLO", U"LOLO", U"LOLO"};
-        std::string filePath = "/Users/arnewaldschutz/Desktop/Development/A1_Kreuzwortkreuze/input/kreuz0" + std::to_string(test) + ".txt";
-        // std::string filePath = "/Users/arnewaldschutz/Desktop/Development/A1_Kreuzwortkreuze/input/kreuzTEST.txt";
-        std::ifstream file(filePath);
-        for (int i = 0; i < 4; i++) {
-            std::string u8; 
-            file >> u8;
-            std::u32string row = utf8::utf8to32(u8);
-            for (int j = 0; j < 4; j++) {
-                field[i][j] = row[j];
-            }
+    const auto programDir = fs::absolute(argv[0]).parent_path();
+    std::ifstream wordlist;
+    for (const auto& dir : {programDir, programDir / "../input", fs::path("input"),
+                            fs::path(path).parent_path()}) {
+        wordlist.open(dir / "wortliste.txt");
+        if (wordlist) break;
+    }
+    if (!wordlist) {
+        std::cerr << "wortliste.txt wurde nicht gefunden. Lege sie neben das Programm oder die Rätseldatei.\n";
+        return EXIT_FAILURE;
+    }
+    std::vector<std::u32string> words;
+    std::string word;
+    while (wordlist >> word) {
+        if (!utf8::is_valid(word.begin(), word.end()) || utf8::distance(word.begin(), word.end()) != 4) {
+            std::cerr << "Die Wortliste muss Wörter mit je vier UTF-8-Zeichen enthalten.\n";
+            return EXIT_FAILURE;
         }
-        
-        std::vector<std::vector<char32_t>> result;
-        Solver solver {field, words};
-        if (solver.search(0, field[1][1], field[1][2], U'.')) {
-            result = interpretresult(solver.result, field);
-            printResult(result, field, solver.result);
-        } 
-        else {
-            
-            solver.result = {};
-            solver.field = matrixIversion(solver.field);
-            solver.getCandidates();
-            if (solver.search(0, solver.field[1][1], solver.field[1][2], U'.')) {
-                result = interpretresult(solver.result, solver.field);
-                result = matrixIversion(result);
-                printResult(result, field, solver.result);
-            }
-            else {
-                
-                std::cout << "No results found!" << "\n";
-            }
-        }
-        /*
-        if (!verifySolution(solver.result, field, result)) {
-            std::cout << "false" << "\n";
-            
-        }
-        */
+        words.push_back(utf8::utf8to32(word));
+    }
+    if (words.empty() || wordlist.bad()) {
+        std::cerr << "Die Wortliste ist leer oder konnte nicht gelesen werden.\n";
+        return EXIT_FAILURE;
     }
 
+    Solver solver{field, words};
+    if (solver.search(0, field[1][1], field[1][2], U'.')) {
+        printResult(interpretresult(solver.result, field), field, solver.result);
+    } else {
+        solver.result.clear();
+        solver.field = matrixIversion(field);
+        solver.getCandidates();
+        if (solver.search(0, solver.field[1][1], solver.field[1][2], U'.')) {
+            auto result = interpretresult(solver.result, solver.field);
+            printResult(matrixIversion(result), field, solver.result);
+        } else {
+            std::cout << "No results found!\n";
+        }
+    }
     return EXIT_SUCCESS;
 }
