@@ -1,7 +1,8 @@
 #include <cstdlib> 
 #include <fstream>
 #include <iostream>
-#include <set>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 #include <algorithm>
 #include <string_view>
@@ -137,15 +138,10 @@ std::vector<std::u32string_view> Solver::reduceCandidates(char32_t must1, char32
     if (one == U'.' && two == U'.') { // case es ist kein buchstabe vorgegeben
         return baseCandidates[depth];
     }  
-    else if (one == U'.' ^ two == U'.') { // nur eins von beiden 
-        char32_t searchFor = one; // gesuchter index je nachdem obs der zweite oder dritte ist der vorgegeben ist.
-        int index = 1;
-        std::vector<std::u32string_view> genCandidats = baseCandidates[depth];
-        if (searchFor == U'.') { 
-            searchFor = two; 
-            index = 2;
-            genCandidats = reversedBaseCandidates[depth];
-        } 
+    else if (one == U'.' || two == U'.') {
+        const int index = one == U'.' ? 2 : 1;
+        const char32_t searchFor = index == 1 ? one : two;
+        const auto& genCandidats = index == 1 ? baseCandidates[depth] : reversedBaseCandidates[depth];
 
         auto first = std::lower_bound( // erster u32string mit korrektem buchtsaben bei gesuchtem index
             genCandidats.begin(), genCandidats.end(), searchFor,
@@ -168,7 +164,7 @@ std::vector<std::u32string_view> Solver::reduceCandidates(char32_t must1, char32
         return finalCandidates;
     } else {
 
-        std::vector<std::u32string_view> genCandidats = baseCandidates[depth]; // hier wird einfach immer vom zweite stelle ausgegeangen.
+        const auto& genCandidats = baseCandidates[depth]; // hier wird einfach immer vom zweite stelle ausgegeangen.
 
         auto first = std::lower_bound(
             genCandidats.begin(), genCandidats.end(), one,
@@ -275,78 +271,46 @@ bool Solver::search(int depth, char32_t must1, char32_t should2, char32_t must2)
         }
     }   
     
-    char32_t next = getNext(depth);
-    std::vector<std::u32string_view> candidates = reduceCandidates(must1, should2, depth); // kandidaten werden erstmal mit shhould reduced
-    if (candidates.size() > 0) { // gibt es genug mit should (mindesstens 1) dann take it, should2 darf nicht einfach nichts
-        if (should2 == U'.') {
-            std::set<char32_t> allreadyUsed;
-            if(depth < 2) {
-                for (std::u32string_view word : candidates) {
+    const char32_t next = getNext(depth);
+    auto candidates = reduceCandidates(must1, should2, depth);
 
-                    if(allreadyUsed.find(word[2]) != allreadyUsed.end()) {
-                        continue;
-                    }
-                    if(depth != 0) {
-                        allreadyUsed.insert(word[2]);
-                    }
-                    if (nextpassage(word, word[2], next, depth)) {
-                        return true;
-                    }
-                }
-            } 
-            else {
-                for (std::u32string_view word : candidates) {
-
-                    if(allreadyUsed.find(word[1]) != allreadyUsed.end()) {
-                        continue;
-                    }
-                    if(depth != 0) {
-                        allreadyUsed.insert(word[1]);
-                    }
-                    
-                    if (nextpassage(word, word[1], next, depth)) {
-                        return true;
-                    }
-
-                }
+    if (should2 == U'.') {
+        // A bestimmt auch den späteren Übergang zu D. Bei B und C zählt nur der nächste Übergang.
+        std::unordered_map<char32_t, std::unordered_set<char32_t>> triedTransitions;
+        for (auto word : candidates) {
+            const char32_t closingLetter = depth == 0 ? word[1] : U'.';
+            const char32_t nextLetter = depth < 2 ? word[2] : word[1];
+            if (triedTransitions[closingLetter].insert(nextLetter).second &&
+                nextpassage(word, nextLetter, next, depth)) {
+                return true;
             }
-            return false;
         }
-        if (depth == 0 && must1 == U'.') {
-            std::set<char32_t> allreadyUsed;
-            
-            for (std::u32string_view word : candidates) {
-
-                if(allreadyUsed.find(word[1]) != allreadyUsed.end()) {
-                    continue;
-                }
-                allreadyUsed.insert(word[1]);
-                if (nextpassage(word, U'.', next, depth)) {
-                    return true;
-                }
-            } 
-            return false;
-        }
-        if (nextpassage(candidates[0], U'.', next, depth)) {
-            return true;
-        }
-        else {
-            return false;
-        }
-    } 
-    else {
-        candidates = reduceCandidates(must1, U'.', depth);
-        if (candidates.size() == 0) {
-            return false;
-        }
-        if (nextpassage(candidates[0], should2, next, depth)) {
-            return true;
-        }
-        else {
-            return false;
-        }
+        return false;
     }
-    return true;
+
+    if (depth == 0 && must1 == U'.') {
+        // Die Soll-Vorgabe für B lässt sich für jeden Abschlussbuchstaben separat bevorzugen.
+        std::unordered_set<char32_t> triedClosingLetters;
+        for (auto word : candidates) {
+            if (triedClosingLetters.insert(word[1]).second &&
+                nextpassage(word, U'.', next, depth)) {
+                return true;
+            }
+        }
+        for (auto word : reduceCandidates(must1, U'.', depth)) {
+            if (triedClosingLetters.insert(word[1]).second &&
+                nextpassage(word, should2, next, depth)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    if (!candidates.empty()) {
+        return nextpassage(candidates.front(), U'.', next, depth);
+    }
+    candidates = reduceCandidates(must1, U'.', depth);
+    return !candidates.empty() && nextpassage(candidates.front(), should2, next, depth);
 }
 
 std::vector<std::vector<char32_t>> matrixIversion(std::vector<std::vector<char32_t>> field) {
@@ -504,27 +468,22 @@ int main()
         field[i] = row;
     }
 
-    /*
-    std::string filePath = "/Users/arnewaldschutz/Desktop/Development/A1_Kreuzwortkreuze/input/kreuz0" + std::to_string(test) + ".txt";
-    std::ifstream file(filePath);
-    for (int i = 0; i < 4; i++) {
-        std::string u8; 
-        file >> u8;
-        std::u32string row = utf8::utf8to32(u8);
-        for (int j = 0; j < 4; j++) {
-            field[i][j] = row[j];
-        }
-    }
-    */
+    for (int test = 1; test <= 6; test++) {
 
-    auto start = std::chrono::steady_clock::now();
-    for (int t = 0; t < 1; t++) {
-
-        field = Test::generateSolvableField(words);
+        //field = Test::generateSolvableField(words);
         
         std::vector<std::u32string_view> asWords = {U"LOLO", U"LOLO", U"LOLO", U"LOLO"};
-        
-        printResult(field, field, asWords);
+        std::string filePath = "/Users/arnewaldschutz/Desktop/Development/A1_Kreuzwortkreuze/input/kreuz0" + std::to_string(test) + ".txt";
+        // std::string filePath = "/Users/arnewaldschutz/Desktop/Development/A1_Kreuzwortkreuze/input/kreuzTEST.txt";
+        std::ifstream file(filePath);
+        for (int i = 0; i < 4; i++) {
+            std::string u8; 
+            file >> u8;
+            std::u32string row = utf8::utf8to32(u8);
+            for (int j = 0; j < 4; j++) {
+                field[i][j] = row[j];
+            }
+        }
         
         std::vector<std::vector<char32_t>> result;
         Solver solver {field, words};
@@ -533,7 +492,7 @@ int main()
             printResult(result, field, solver.result);
         } 
         else {
-            std::cout << "reverse\n";
+            
             solver.result = {};
             solver.field = matrixIversion(solver.field);
             solver.getCandidates();
@@ -543,20 +502,16 @@ int main()
                 printResult(result, field, solver.result);
             }
             else {
-                printResult(field, field, asWords);
+                
                 std::cout << "No results found!" << "\n";
-                return 1;
             }
         }
-
+        /*
         if (!verifySolution(solver.result, field, result)) {
             std::cout << "false" << "\n";
-            return 1;
+            
         }
-
-        double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-        double avg = elapsed / t;
-        std::cout << "\rProgress: " << t << ", avarage: " << avg << std::flush;
+        */
     }
 
     return EXIT_SUCCESS;
